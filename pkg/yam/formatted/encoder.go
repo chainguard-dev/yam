@@ -16,11 +16,10 @@ import (
 )
 
 var (
-	newline           = []byte("\n")
-	colon             = []byte(":")
-	space             = []byte(" ")
-	dashSpace         = []byte("- ")
-	flowStyleEmptyMap = []byte("{}")
+	newline   = []byte("\n")
+	colon     = []byte(":")
+	space     = []byte(" ")
+	dashSpace = []byte("- ")
 )
 
 const defaultIndentSize = 2
@@ -270,6 +269,9 @@ func (enc Encoder) marshal(node *yaml.Node, nodePath path.Path) ([]byte, error) 
 		return bytes, nil
 
 	case yaml.MappingNode:
+		if node.Style == yaml.FlowStyle {
+			return yaml.Marshal(node)
+		}
 		return enc.marshalMapping(node, nodePath)
 
 	case yaml.SequenceNode:
@@ -383,10 +385,6 @@ func (enc Encoder) marshalMapping(node *yaml.Node, nodePath path.Path) ([]byte, 
 			valueBytes = enc.handleMultilineStringIndentation(valueBytes)
 		}
 
-		if item.Style == yaml.FlowStyle && node.Style != yaml.FlowStyle {
-			valueBytes = append(valueBytes, newline...)
-		}
-
 		if keyFootComment != "" {
 			valueBytes = append(valueBytes, keyFootComment...)
 			valueBytes = append(valueBytes, newline...)
@@ -400,10 +398,6 @@ func (enc Encoder) marshalMapping(node *yaml.Node, nodePath path.Path) ([]byte, 
 		}
 
 		result = append(result, valueBytes...)
-	}
-
-	if len(node.Content) == 0 && node.Style == yaml.FlowStyle {
-		result = append(result, flowStyleEmptyMap...)
 	}
 
 	return result, nil
@@ -440,6 +434,10 @@ func (enc Encoder) marshalSequence(node *yaml.Node, nodePath path.Path) ([]byte,
 		}
 
 		node.Content = uniqueContent
+	}
+
+	if node.Style == yaml.FlowStyle {
+		return yaml.Marshal(node)
 	}
 
 	for i, item := range node.Content {
