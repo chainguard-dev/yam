@@ -1,7 +1,6 @@
 package formatted
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -378,7 +377,7 @@ func (enc Encoder) marshalMapping(node *yaml.Node, nodePath path.Path) ([]byte, 
 		}
 
 		if item.Style != yaml.FlowStyle && (item.Kind == yaml.MappingNode || item.Kind == yaml.SequenceNode) {
-			valueBytes = enc.applyIndent(valueBytes)
+			valueBytes = enc.applyIndent(valueBytes, false)
 		} else {
 			valueBytes = enc.handleMultilineStringIndentation(valueBytes)
 		}
@@ -464,7 +463,7 @@ func (enc Encoder) marshalSequence(node *yaml.Node, nodePath path.Path) ([]byte,
 				itemBytes,
 			}, nil)
 		} else {
-			itemBytes = enc.applyIndentExceptFirstLine(itemBytes)
+			itemBytes = enc.applyIndent(itemBytes, true)
 
 			// Precede with a dash.
 			itemBytes = bytes.Join([][]byte{
@@ -485,47 +484,27 @@ func (enc Encoder) marshalSequence(node *yaml.Node, nodePath path.Path) ([]byte,
 	return bytes.Join(lines, sep), nil
 }
 
-func (enc Encoder) applyIndent(content []byte) []byte {
-	var processedLines []string
-
-	scanner := bufio.NewScanner(bytes.NewReader(content))
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		// We don't indent empty lines.
-		if line != "" {
-			line = enc.indentString() + line
-		}
-		processedLines = append(processedLines, line)
+func (enc Encoder) applyIndent(content []byte, skipFirst bool) []byte {
+	if len(content) == 0 {
+		return []byte("\n")
 	}
 
-	result := []byte(strings.Join(processedLines, "\n") + "\n")
+	indent := enc.indentString()
+	out := make([]byte, 0, len(content)+len(indent))
+	for line := range bytes.Lines(content) {
+		line = bytes.TrimSuffix(line, newline)
+		line = bytes.TrimSuffix(line, []byte("\r"))
 
-	return result
-}
-
-func (enc Encoder) applyIndentExceptFirstLine(content []byte) []byte {
-	var processedLines []string
-
-	scanner := bufio.NewScanner(bytes.NewReader(content))
-	isFirstLine := true
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		if isFirstLine {
-			processedLines = append(processedLines, line)
-			isFirstLine = false
-			continue
+		// Empty lines and the first line after a sequence dash need no indentation.
+		if !skipFirst && len(line) > 0 {
+			out = append(out, indent...)
 		}
-
-		// We don't indent empty lines.
-		if line != "" {
-			line = enc.indentString() + line
-		}
-		processedLines = append(processedLines, line)
+		out = append(out, line...)
+		out = append(out, '\n')
+		skipFirst = false
 	}
 
-	return []byte(strings.Join(processedLines, "\n") + "\n")
+	return out
 }
 
 func (enc Encoder) matchesAnyGapPath(testSubject path.Path) bool {

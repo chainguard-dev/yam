@@ -1,7 +1,6 @@
 package yam
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -48,15 +47,11 @@ func applyFormatting(input io.Reader, options FormatOptions) (*bytes.Buffer, err
 
 func trimTrailingWhitespace(in []byte) []byte {
 	var out []byte
-
-	scanner := bufio.NewScanner(bytes.NewReader(in))
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		trimmedLine := bytes.TrimRight(line, " \t")
-		out = append(out, trimmedLine...)
-
-		// Add back the newline, which is stripped during scanning.
-		out = append(out, []byte("\n")...)
+	for line := range bytes.Lines(in) {
+		line = bytes.TrimSuffix(line, []byte("\n"))
+		line = bytes.TrimSuffix(line, []byte("\r"))
+		out = append(out, bytes.TrimRight(line, " \t")...)
+		out = append(out, '\n')
 	}
 
 	return out
