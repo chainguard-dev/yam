@@ -890,3 +890,78 @@ func TestQuoteScalars(t *testing.T) {
 		})
 	}
 }
+
+func TestEncoder_FlowStyle(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "flow mapping value",
+			input: "v: {a: 1}\n",
+			want:  "v: {a: 1}\n",
+		},
+		{
+			name:  "flow sequence value",
+			input: "w: [1, 2]\n",
+			want:  "w: [1, 2]\n",
+		},
+		{
+			name:  "nested flow collections",
+			input: "n: {a: [1, 2]}\n",
+			want:  "n: {a: [1, 2]}\n",
+		},
+		{
+			name:  "nested under block mapping",
+			input: "top:\n  v: {a: 1, b: 2}\n  z: 3\n",
+			want:  "top:\n  v: {a: 1, b: 2}\n  z: 3\n",
+		},
+		{
+			name:  "empty flow sequence",
+			input: "e: []\n",
+			want:  "e: []\n",
+		},
+		{
+			name:  "empty flow mapping",
+			input: "m: {}\n",
+			want:  "m: {}\n",
+		},
+		{
+			name:  "flow collections as sequence items",
+			input: "l:\n  - {a: 1}\n  - [x, y]\n",
+			want:  "l:\n  - {a: 1}\n  - [x, y]\n",
+		},
+		{
+			name:  "top-level flow sequence",
+			input: "[1, 2]\n",
+			want:  "[1, 2]\n",
+		},
+		{
+			name:  "top-level flow mapping",
+			input: "{a: 1, b: 2}\n",
+			want:  "{a: 1, b: 2}\n",
+		},
+		{
+			name:  "flow mapping with line comment",
+			input: "v: {a: 1} # keep me\n",
+			want:  "v: {a: 1} # keep me\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tc.input), &doc))
+
+			var out bytes.Buffer
+			err := NewEncoder(&out).Encode(&doc)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, out.String())
+
+			// Output must always remain valid YAML.
+			var roundTrip any
+			require.NoError(t, yaml.Unmarshal(out.Bytes(), &roundTrip))
+		})
+	}
+}
