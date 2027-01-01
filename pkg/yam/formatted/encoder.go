@@ -276,13 +276,7 @@ func (enc Encoder) marshal(node *yaml.Node, nodePath path.Path) ([]byte, error) 
 		return enc.marshalSequence(node, nodePath)
 
 	case yaml.ScalarNode:
-		if node.Tag == "!!null" {
-			return nil, nil
-		}
-		if enc.matchesAnyQuotePath(nodePath) {
-			node.Style |= yaml.DoubleQuotedStyle
-		}
-		return yaml.Marshal(node)
+		return marshalScalar(node, enc.matchesAnyQuotePath(nodePath))
 
 	default:
 		return yaml.Marshal(node)
@@ -317,7 +311,7 @@ func (enc Encoder) marshalMapping(node *yaml.Node, nodePath path.Path) ([]byte, 
 			if item.Kind == yaml.ScalarNode {
 				latestKeyValue = item.Value
 			} else {
-				rawKeyBytes, err := enc.marshal(item, nodePath)
+				rawKeyBytes, err := enc.marshalKey(item, nodePath)
 				if err != nil {
 					return nil, err
 				}
@@ -326,8 +320,9 @@ func (enc Encoder) marshalMapping(node *yaml.Node, nodePath path.Path) ([]byte, 
 			}
 			latestKey = latestKeyValue
 
-			// For output purposes, we still need to marshal the key properly
-			rawKeyBytes, err := enc.marshal(item, nodePath)
+			// For output purposes, we still need to marshal the key properly.
+			// Quote expressions apply to values, so keys skip the quote check.
+			rawKeyBytes, err := enc.marshalKey(item, nodePath)
 			if err != nil {
 				return nil, err
 			}
@@ -411,6 +406,25 @@ func (enc Encoder) marshalMapping(node *yaml.Node, nodePath path.Path) ([]byte, 
 
 func isMapKeyIndex(i int) bool {
 	return i%2 == 0
+}
+
+// marshalKey writes a mapping key. Quote expressions name values, so a path
+// that matches the enclosing mapping must not double-quote the key.
+func (enc Encoder) marshalKey(node *yaml.Node, nodePath path.Path) ([]byte, error) {
+	if node.Kind == yaml.ScalarNode {
+		return marshalScalar(node, false)
+	}
+	return enc.marshal(node, nodePath)
+}
+
+func marshalScalar(node *yaml.Node, quote bool) ([]byte, error) {
+	if node.Tag == "!!null" {
+		return nil, nil
+	}
+	if quote {
+		node.Style |= yaml.DoubleQuotedStyle
+	}
+	return yaml.Marshal(node)
 }
 
 func (enc Encoder) marshalSequence(node *yaml.Node, nodePath path.Path) ([]byte, error) {
