@@ -890,3 +890,56 @@ func TestQuoteScalars(t *testing.T) {
 		})
 	}
 }
+
+func TestQuotePathOnMapping(t *testing.T) {
+	tests := []struct {
+		name  string
+		quote []string
+		input string
+		want  string
+	}{{
+		name:  "root path does not quote top-level keys",
+		quote: []string{"."},
+		input: "v: 1\nw: x\n",
+		want:  "v: 1\nw: x\n",
+	}, {
+		name:  "path to a mapping does not quote its keys",
+		quote: []string{".v"},
+		input: "v:\n  x: 1\n  y: 2\n",
+		want:  "v:\n  x: 1\n  y: 2\n",
+	}, {
+		name:  "path to a sequence item mapping does not quote its keys",
+		quote: []string{".v[]"},
+		input: "v:\n  - x: 1\n",
+		want:  "v:\n  - x: 1\n",
+	}, {
+		name:  "path to a mapping does not quote its values",
+		quote: []string{".v"},
+		input: "v:\n  x: 1\n",
+		want:  "v:\n  x: 1\n",
+	}, {
+		name:  "path to a mapping does not quote nested keys",
+		quote: []string{".v"},
+		input: "v:\n  x:\n    y: 1\n",
+		want:  "v:\n  x:\n    y: 1\n",
+	}, {
+		name:  "path to a value quotes the value but not its key",
+		quote: []string{".v.x"},
+		input: "v:\n  x: 1\n",
+		want:  "v:\n  x: \"1\"\n",
+	}}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &yaml.Node{}
+			require.NoError(t, yaml.Unmarshal([]byte(tt.input), root))
+
+			var buf bytes.Buffer
+			enc, err := NewEncoder(&buf).SetQuoteExpressions(tt.quote...)
+			require.NoError(t, err)
+			require.NoError(t, enc.Encode(root))
+
+			checkDiff(t, tt.want, buf.String())
+		})
+	}
+}
